@@ -53,6 +53,9 @@
 #include "WindowsFileSystemProvider.h"
 #include "WindowsShellAPI.h"
 #include <common/q/helper.h>
+#elif defined(Q_OS_LINUX)
+#include <QFile>
+#include <sys/stat.h>
 #endif
 
 QString dumpByteArray(QByteArray const &ba)
@@ -1358,18 +1361,14 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 
 			QWidget *focuswidget = QApplication::focusWidget();
 			const bool viewFocused = focuswidget == ui->treeView || focuswidget == ui->tableView || focuswidget == ui->thumbnailView;
+			const auto modifiers = e->modifiers() & ~Qt::KeypadModifier;
 			if (enter && (focuswidget == ui->tableView || focuswidget == ui->thumbnailView)) {
 				if (!e->isAutoRepeat()) {
-					auto index = static_cast<QAbstractItemView *>(focuswidget)->currentIndex();
-					if (alt) {
+					const auto index = static_cast<QAbstractItemView *>(focuswidget)->currentIndex();
+					if (modifiers == Qt::AltModifier) {
 						fileProperty(index);
-					} else if (!(e->modifiers() & ~Qt::KeypadModifier)) {
-						auto index = static_cast<QAbstractItemView *>(focuswidget)->currentIndex();
-						if (alt) {
-							fileProperty(index);
-						} else {
-							openTableItem(index);
-						}
+					} else if (modifiers == Qt::NoModifier) {
+						openTableItem(index);
 					}
 				}
 				return true;
@@ -2572,38 +2571,75 @@ void MainWindow::on_treeView_collapsed(const QModelIndex &index)
 	}
 }
 
-std::optional<QImage> MainWindow::queryThumbnail(QString path)
+static std::optional<quint64> fileAllocationSize(QFileInfo const &info)
 {
-	auto p = m->thumbnail_loader.query(path);
-	if (p) return p->image;
+	if (!info.isFile() || info.isSymLink()) return {};
+#ifdef Q_OS_WIN
+	QString path = QDir::toNativeSeparators(info.absoluteFilePath());
+	if (!path.startsWith(QStringLiteral(R"(\\?\)"))) {
+		if (path.startsWith(QStringLiteral(R"(\\)"))) {
+			path = QStringLiteral(R"(\\?\UNC\)") + path.mid(2);
+		} else {
+			path.prepend(QStringLiteral(R"(\\?\)"));
+		}
+	}
+	HANDLE handle = CreateFileW(reinterpret_cast<LPCWSTR>(path.utf16()), FILE_READ_ATTRIBUTES,
+		FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+		FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+	if (handle == INVALID_HANDLE_VALUE) return {};
+
+	FILE_STANDARD_INFO standard = {};
+	FILE_ATTRIBUTE_TAG_INFO attributes = {};
+	const bool available = GetFileInformationByHandleEx(handle, FileStandardInfo, &standard, sizeof(standard))
+		&& GetFileInformationByHandleEx(handle, FileAttributeTagInfo, &attributes, sizeof(attributes));
+	CloseHandle(handle);
+	if (available && !standard.Directory && standard.AllocationSize.QuadPart >= 0
+		&& !(attributes.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+		return static_cast<quint64>(standard.AllocationSize.QuadPart);
+	}
+#elif defined(Q_OS_LINUX)
+	struct stat metadata = {};
+	const QByteArray path = QFile::encodeName(info.absoluteFilePath());
+	if (::lstat(path.constData(), &metadata) == 0 && S_ISREG(metadata.st_mode) && metadata.st_blocks >= 0) {
+		return static_cast<quint64>(metadata.st_blocks) * 512;
+	}
+#endif
 	return {};
 }
 
 void MainWindow::fileProperty(QModelIndex const &index)
 {
-	QString path = index.data(FileItemModel::PathRole).toString();
-	QString url = index.data(FileItemModel::UrlRole).toString();
-	ItemIdList iidl = index.data(FileItemModel::IidlRole).value<ItemIdList>();
-	FileItemModel::Kind kind = static_cast<FileItemModel::Kind>(index.data(FileItemModel::KindRole).toInt());
+	auto *model = fileitemmodel();
+	if (!index.isValid() || index.model() != model || model->kind_ == FileItemModel::Kind::ChromeBookmark) return;
+	const auto kind = static_cast<FileItemModel::Kind>(index.data(FileItemModel::KindRole).toInt());
+	if (kind == FileItemModel::Kind::Placeholder || kind == FileItemModel::Kind::ChromeBookmark) return;
 
-	QFileInfo info(path);
-	
+	const auto *item = model->item(index.row());
+	if (!item || item->path.isEmpty()) return;
+	const QFileInfo info(item->path);
+	if (!info.isAbsolute() || (!info.isFile() && !info.isDir())) return;
+
+	const FileInfo2 thumbnailInfo = item->info;
 	FilePropertyDialog::Property prop;
-	prop.path = path;
 	prop.name = info.fileName();
 	prop.location = info.dir().absolutePath();
-	
 	prop.size = info.size();
-	prop.size_on_disk = info.size(); // todo
+	prop.size_on_disk = fileAllocationSize(info);
 	prop.created = info.birthTime();
 	prop.modified = info.lastModified();
 	prop.accessed = info.lastRead();
-	
+
 	FilePropertyDialog dlg(this);
-	connect(&m->thumbnail_loader, &ThumbnailLoader::taskDone, &dlg, &FilePropertyDialog::thumbnailReady);
 	dlg.setProperty(prop);
+	connect(&m->thumbnail_loader, &ThumbnailLoader::taskDone, &dlg,
+		[&dlg, &thumbnailInfo](std::shared_ptr<ThumbnailLoader::Entiry> const &entity) {
+			if (entity->path == thumbnailInfo.path && entity->modified == thumbnailInfo.modified
+				&& entity->size == thumbnailInfo.size) {
+				dlg.setImage(entity->image);
+			}
+		});
+	dlg.setImage(queryThumbnail(thumbnailInfo));
 	dlg.exec();
-	
 }
 
 void MainWindow::on_action_test_triggered()

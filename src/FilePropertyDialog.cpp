@@ -1,7 +1,6 @@
 #include "FilePropertyDialog.h"
 #include "ui_FilePropertyDialog.h"
-#include "ApplicationGlobal.h"
-#include "MainWindow.h"
+
 FilePropertyDialog::FilePropertyDialog(QWidget *parent)
 	: QDialog(parent)
 	, ui(new Ui::FilePropertyDialog)
@@ -23,8 +22,6 @@ FilePropertyDialog::Property FilePropertyDialog::property() const
 void FilePropertyDialog::setProperty(const Property &newProperty)
 {
 	ui->widget->setProperty(newProperty);
-	path_ = newProperty.path;
-	updateThumbnail();
 }
 
 void FilePropertyDialog::setImage(const QImage &image)
@@ -37,22 +34,3 @@ void FilePropertyDialog::onPushButton_3Clicked()
 {
 	
 }
-
-void FilePropertyDialog::updateThumbnail()
-{
-	auto opt = global->mainwindow->queryThumbnail(path_);
-	if (opt) {
-		ui->widget->setImage(*opt);
-	} else {
-		ui->widget->setImage({});
-	}
-}
-
-
-
-void FilePropertyDialog::thumbnailReady(std::shared_ptr<ThumbnailLoader::Entiry> entity)
-{
-	qDebug() << Q_FUNC_INFO;
-	updateThumbnail();
-}
-

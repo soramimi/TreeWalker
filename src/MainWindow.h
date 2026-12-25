@@ -228,7 +228,6 @@ public:
 		openDir(prop.location);
 	}
 	
-	std::optional<QImage> queryThumbnail(QString path);
 };
 
 class VirtualFileSystem {

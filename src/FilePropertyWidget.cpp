@@ -25,7 +25,8 @@ void FilePropertyWidget::setProperty(const Property &newProperty)
 	ui->lineEdit_type_of_file->setText(property_.type_of_file);
 	ui->lineEdit_location->setText(property_.location);
 	ui->lineEdit_size->setText(QString::number(property_.size));
-	ui->lineEdit_size_on_disk->setText(QString::number(property_.size_on_disk));
+	ui->lineEdit_size_on_disk->setText(property_.size_on_disk
+		? QString::number(*property_.size_on_disk) : tr("Unavailable"));
 	ui->lineEdit_created->setText(property_.created.toString());
 	ui->lineEdit_modified->setText(property_.modified.toString());
 	ui->lineEdit_accessed->setText(property_.accessed.toString());

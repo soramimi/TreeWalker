@@ -1,6 +1,7 @@
 #include "ApplicationGlobal.h"
 #include "MainWindow.h"
 #include "FileTableView.h"
+#include "FilePropertyDialog.h"
 #include "ThumbnailView.h"
 #include "StatusLabel.h"
 #include <QAbstractButton>
@@ -14,6 +15,10 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+
+#ifdef Q_OS_LINUX
+#include <sys/stat.h>
+#endif
 
 class FileOpenTests : public QObject {
 	Q_OBJECT
@@ -131,6 +136,78 @@ private slots:
 		if (action == "Failure") QVERIFY(statusContains(window, "failed"));
 		if (action == "Delete" || action == "Directory") QVERIFY(statusContains(window, "no longer"));
 	}
+	void fileProperties_data()
+	{
+		QTest::addColumn<bool>("thumbnail");
+		QTest::newRow("details") << false;
+		QTest::newRow("thumbnail") << true;
+	}
+	void fileProperties()
+	{
+		QFETCH(bool, thumbnail);
+		QTemporaryDir files(QDir::currentPath() + "/treewalker-properties-XXXXXX");
+		QVERIFY(files.isValid());
+		const QString path = files.filePath("日本 語.png");
+		QFile file(path);
+		QImage image(16, 16, QImage::Format_RGB32);
+		image.fill(Qt::red);
+		QVERIFY(image.save(path));
+		const QFileInfo info(path);
+
+		MainWindow window;
+		auto *view = prepare(window, {}, thumbnail);
+		window.reloadContents();
+		window.openDir(ItemIdList(files.path()));
+		QTRY_COMPARE(view->model()->index(0, 0).data(FileItemModel::PathRole).toString(), path);
+		window.setViewMode(thumbnail ? MainWindow::Thumbnail : MainWindow::List);
+		window.setFocusItemsView();
+		QTRY_VERIFY(view->hasFocus());
+		const QModelIndex index = view->model()->index(0, 0);
+		view->setCurrentIndex(index);
+		const FileInfo2 thumbnailInfo = window.fileitemmodel()->item(index.row())->info;
+		QTRY_VERIFY(!window.queryThumbnail(thumbnailInfo).isNull());
+
+		int dialogs = 0;
+		bool cachedThumbnail = false;
+		FilePropertyDialog::Property displayed;
+		QTimer response;
+		connect(&response, &QTimer::timeout, [&] {
+			if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+				++dialogs;
+				if (auto *properties = qobject_cast<FilePropertyDialog *>(dialog)) {
+					displayed = properties->property();
+					cachedThumbnail = !window.queryThumbnail(thumbnailInfo).isNull();
+				}
+				dialog->reject();
+			}
+		});
+		response.start(10);
+		QTest::keyClick(view, Qt::Key_Return, Qt::AltModifier);
+		QCOMPARE(dialogs, 1);
+		QCOMPARE(displayed.name, QFileInfo(path).fileName());
+		QCOMPARE(displayed.size, quint64(info.size()));
+		QVERIFY(cachedThumbnail);
+#ifdef Q_OS_LINUX
+		struct stat metadata = {};
+		QCOMPARE(::stat(QFile::encodeName(path).constData(), &metadata), 0);
+		QVERIFY(displayed.size_on_disk.has_value());
+		QCOMPARE(*displayed.size_on_disk, quint64(metadata.st_blocks) * 512);
+#endif
+		QCOMPARE(view->currentIndex(), index);
+		QVERIFY(file.remove());
+		QTest::keyClick(view, Qt::Key_Return, Qt::AltModifier);
+		FileItemModel::Item bookmark;
+		bookmark.path = QStringLiteral("https://example.com");
+		bookmark.name = QStringLiteral("Example");
+		window.fileitemmodel()->replaceItems(FileItemModel::Kind::ChromeBookmark, {bookmark}, {});
+		view->setCurrentIndex(view->model()->index(0, 0));
+		QTest::keyClick(view, Qt::Key_Return, Qt::AltModifier);
+		window.fileitemmodel()->replaceItems(FileItemModel::Kind::Directory, {}, {});
+		QTest::keyClick(view, Qt::Key_Return, Qt::AltModifier);
+		QCOMPARE(dialogs, 1);
+		QVERIFY(opened_.isEmpty());
+	}
+
 	void repeatAndMissingFile_data()
 	{
 		QTest::addColumn<bool>("thumbnail");

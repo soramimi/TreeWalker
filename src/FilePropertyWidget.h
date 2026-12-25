@@ -3,6 +3,7 @@
 
 #include <QDateTime>
 #include <QWidget>
+#include <optional>
 
 namespace Ui {
 class FilePropertyWidget;
@@ -13,12 +14,11 @@ class FilePropertyWidget : public QWidget
 	Q_OBJECT
 public:
 	struct Property {
-		QString path;
 		QString name;
 		QString type_of_file;
 		QString location;
 		uint64_t size = 0;
-		uint64_t size_on_disk = 0;
+		std::optional<quint64> size_on_disk;
 		QDateTime created;
 		QDateTime modified;
 		QDateTime accessed;
