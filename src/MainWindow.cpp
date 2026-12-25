@@ -1557,6 +1557,18 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
 				moveToParent();
 			}
 			return;
+		case Qt::Key_1:
+			if (alt) {
+				setFocusFolderTree();
+				return;
+			}
+			break;
+		case Qt::Key_2:
+			if (alt) {
+				setFocusItemsView();
+				return;
+			}
+			break;
 		case Qt::Key_B:
 			if (ctrl && shift) {
 				toggleBookbarkBarVisible();
@@ -2573,7 +2585,6 @@ void MainWindow::fileProperty(QModelIndex const &index)
 	QString url = index.data(FileItemModel::UrlRole).toString();
 	ItemIdList iidl = index.data(FileItemModel::IidlRole).value<ItemIdList>();
 	FileItemModel::Kind kind = static_cast<FileItemModel::Kind>(index.data(FileItemModel::KindRole).toInt());
-	// QIcon icon = index.data(Qt::DecorationRole).value<QIcon>();
 
 	QFileInfo info(path);
 	
@@ -2591,7 +2602,6 @@ void MainWindow::fileProperty(QModelIndex const &index)
 	FilePropertyDialog dlg(this);
 	connect(&m->thumbnail_loader, &ThumbnailLoader::taskDone, &dlg, &FilePropertyDialog::thumbnailReady);
 	dlg.setProperty(prop);
-	// dlg.setImage(icon.pixmap(256, 256).toImage());
 	dlg.exec();
 	
 }
