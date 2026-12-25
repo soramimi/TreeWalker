@@ -204,6 +204,7 @@ private:
 	void clearFileItems();
 	void clearAllFilters();
 	bool handleTabKeyPressed();
+	void fileProperty(const QModelIndex &index);
 protected:
 	bool acceptKeyEvent(QKeyEvent *event);
 	bool eventFilter(QObject *watched, QEvent *event);
@@ -227,6 +228,7 @@ public:
 		openDir(prop.location);
 	}
 	
+	std::optional<QImage> queryThumbnail(QString path);
 };
 
 class VirtualFileSystem {

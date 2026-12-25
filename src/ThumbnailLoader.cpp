@@ -321,13 +321,13 @@ std::shared_ptr<ThumbnailLoader::Entiry> ThumbnailLoader::query(QString const &p
 		if (opt) m->completion_map.erase(path);
 	}
 	if (m->interrupted) return {};
-	auto matches = [&](std::shared_ptr<Entiry> const &entry) {
+	auto Matches = [&](std::shared_ptr<Entiry> const &entry) {
 		return entry->generation == m->generation && entry->modified == modified && entry->size == size;
 	};
 	auto wanted = m->requested.find(path);
-	if (wanted != m->requested.end() && matches(wanted->second)) return {};
+	if (wanted != m->requested.end() && Matches(wanted->second)) return {};
 	auto running = m->running.find(path);
-	if (running != m->running.end() && matches(running->second)) {
+	if (running != m->running.end() && Matches(running->second)) {
 		m->requested[path] = running->second;
 		return {};
 	}

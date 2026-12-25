@@ -18,6 +18,7 @@ SOURCES += \
 	$$PWD/src/ItemIdList.cpp \
 	$$PWD/src/LoadPlugin.cpp \
 	$$PWD/src/MyListWidget.cpp \
+	$$PWD/src/SimpleImageWidget.cpp \
 	$$PWD/src/ThumbnailLoader.cpp \
 	$$PWD/src/ThumbnailView.cpp \
 	$$PWD/src/common/AbstractSimpleIO.cpp \
@@ -58,6 +59,7 @@ SOURCES += \
 	src/main.cpp
 
 HEADERS += \
+	$$PWD/src/SimpleImageWidget.h \
 	$$PWD/src/WorkerThread.h \
 	$$PWD/src/FileItemModel.h \
 	$$PWD/src/FileTableView.h \

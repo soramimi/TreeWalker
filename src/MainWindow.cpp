@@ -38,6 +38,7 @@
 #include "TransferJob.h"
 #include "TransferClipboard.h"
 #include "TransferDrag.h"
+#include "FilePropertyDialog.h"
 #include <QClipboard>
 #include <QKeySequence>
 #include <QProgressDialog>
@@ -1357,9 +1358,20 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 
 			QWidget *focuswidget = QApplication::focusWidget();
 			const bool viewFocused = focuswidget == ui->treeView || focuswidget == ui->tableView || focuswidget == ui->thumbnailView;
-			if (enter && (focuswidget == ui->tableView || focuswidget == ui->thumbnailView)
-				&& !(e->modifiers() & ~Qt::KeypadModifier)) {
-				if (!e->isAutoRepeat()) openTableItem(static_cast<QAbstractItemView *>(focuswidget)->currentIndex());
+			if (enter && (focuswidget == ui->tableView || focuswidget == ui->thumbnailView)) {
+				if (!e->isAutoRepeat()) {
+					auto index = static_cast<QAbstractItemView *>(focuswidget)->currentIndex();
+					if (alt) {
+						fileProperty(index);
+					} else if (!(e->modifiers() & ~Qt::KeypadModifier)) {
+						auto index = static_cast<QAbstractItemView *>(focuswidget)->currentIndex();
+						if (alt) {
+							fileProperty(index);
+						} else {
+							openTableItem(index);
+						}
+					}
+				}
 				return true;
 			}
 			if (viewFocused && e->matches(QKeySequence::Copy)) { copySelection(false); return true; }
@@ -2546,6 +2558,42 @@ void MainWindow::on_treeView_collapsed(const QModelIndex &index)
 	if (ui->treeView->itemFromIndex(index) == m->my_computer_item) {
 		ui->treeView->setExpanded(m->my_computer_item, true); // 閉じさせない
 	}
+}
+
+std::optional<QImage> MainWindow::queryThumbnail(QString path)
+{
+	auto p = m->thumbnail_loader.query(path);
+	if (p) return p->image;
+	return {};
+}
+
+void MainWindow::fileProperty(QModelIndex const &index)
+{
+	QString path = index.data(FileItemModel::PathRole).toString();
+	QString url = index.data(FileItemModel::UrlRole).toString();
+	ItemIdList iidl = index.data(FileItemModel::IidlRole).value<ItemIdList>();
+	FileItemModel::Kind kind = static_cast<FileItemModel::Kind>(index.data(FileItemModel::KindRole).toInt());
+	// QIcon icon = index.data(Qt::DecorationRole).value<QIcon>();
+
+	QFileInfo info(path);
+	
+	FilePropertyDialog::Property prop;
+	prop.path = path;
+	prop.name = info.fileName();
+	prop.location = info.dir().absolutePath();
+	
+	prop.size = info.size();
+	prop.size_on_disk = info.size(); // todo
+	prop.created = info.birthTime();
+	prop.modified = info.lastModified();
+	prop.accessed = info.lastRead();
+	
+	FilePropertyDialog dlg(this);
+	connect(&m->thumbnail_loader, &ThumbnailLoader::taskDone, &dlg, &FilePropertyDialog::thumbnailReady);
+	dlg.setProperty(prop);
+	// dlg.setImage(icon.pixmap(256, 256).toImage());
+	dlg.exec();
+	
 }
 
 void MainWindow::on_action_test_triggered()
